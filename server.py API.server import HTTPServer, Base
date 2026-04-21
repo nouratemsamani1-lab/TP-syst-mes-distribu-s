@@ -1,0 +1,55 @@
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import json
+import uuid
+
+documents = {}
+
+TOKEN = "123456"
+
+
+class Handler(BaseHTTPRequestHandler):
+
+    def send_json(self, code, data):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_json(200, {"status": "ok"})
+        else:
+            self.send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path == "/documents":
+
+            auth = self.headers.get("Authorization")
+            if auth != f"Bearer {TOKEN}":
+                self.send_json(401, {"error": "unauthorized"})
+                return
+
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length))
+
+            title = data.get("title")
+            content = data.get("content")
+
+            if not title or not content:
+                self.send_json(400, {"error": "bad request"})
+                return
+
+            doc_id = str(uuid.uuid4())
+
+            documents[doc_id] = {
+                "id": doc_id,
+                "title": title,
+                "content": content
+            }
+
+            self.send_json(201, documents[doc_id])
+
+
+server = HTTPServer(("localhost", 8080), Handler)
+print("Server running on http://localhost:8080")
+server.serve_forever()
